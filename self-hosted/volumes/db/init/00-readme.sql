@@ -1,0 +1,11 @@
+-- ============================================================
+-- Coutotech-OS — Seed: Criação do admin inicial
+-- Execute após a primeira instalação para criar o usuário admin.
+-- ============================================================
+-- Este script é executado automaticamente pelo start.sh/start.bat
+-- usando as variáveis ADMIN_EMAIL e ADMIN_PASSWORD do .env.local
+-- ============================================================
+
+-- Nota: No Supabase self-hosted, o GoTrue (auth) gerencia os usuários.
+-- O admin inicial é criado via API do GoTrue na primeira inicialização.
+-- Veja o script setup-admin.sh para a implementação.

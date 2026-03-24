@@ -1,0 +1,9 @@
+{
+  "name": "coutotech-license-tools",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "generate-keys": "node generate-keys.mjs",
+    "generate-license": "node generate-license.mjs"
+  }
+}

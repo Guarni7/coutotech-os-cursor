@@ -1,0 +1,32 @@
+# ==============================================================
+# Coutotech-OS — Backup Service (Docker)
+# ==============================================================
+# Container que executa backup diário automaticamente
+# ==============================================================
+
+version: "3.8"
+
+services:
+  backup:
+    image: postgres:15-alpine
+    container_name: coutotech-backup
+    restart: unless-stopped
+    depends_on:
+      - db
+    environment:
+      PGHOST: db
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: postgres
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
+      BACKUP_SCHEDULE: ${BACKUP_SCHEDULE:-0 2 * * *}
+    volumes:
+      - ./backups:/backups
+      - ./scripts/backup-docker.sh:/backup.sh:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        apk add --no-cache dcron gzip
+        echo "$${BACKUP_SCHEDULE} /backup.sh" | crontab -
+        echo "Backup scheduler started. Schedule: $${BACKUP_SCHEDULE}"
+        crond -f -l 2

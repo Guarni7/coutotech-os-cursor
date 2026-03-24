@@ -1,0 +1,224 @@
+# ==============================================================
+# Coutotech-OS - Docker Compose (Self-Hosted)
+# ==============================================================
+# Uso:
+#   cp .env.example .env.local
+#   # Execute start.bat (gera chaves automaticamente)
+#   docker compose --env-file .env.local up -d
+# ==============================================================
+
+services:
+  # --- PostgreSQL ---
+  db:
+    image: supabase/postgres:15.6.1.143
+    container_name: coutotech-db
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: postgres
+      POSTGRES_USER: postgres
+    volumes:
+      - coutotech-db-data:/var/lib/postgresql/data
+      - ./volumes/db/init:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # --- DB Setup (sets passwords for service roles) ---
+  # Runs ONCE after DB is healthy, before auth/rest start.
+  # Eliminates shell-script CRLF issues on Windows.
+  db-setup:
+    image: supabase/postgres:15.6.1.143
+    container_name: coutotech-db-setup
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        echo "Waiting for DB to accept connections..."
+        until psql -h db -U postgres -d postgres -c 'SELECT 1' > /dev/null 2>&1; do
+          echo "  ...waiting"
+          sleep 2
+        done
+        echo "Setting service role passwords..."
+        psql -h db -U postgres -d postgres -v ON_ERROR_STOP=1 -c "
+          ALTER ROLE authenticator          WITH PASSWORD '$$PGPASSWORD';
+          ALTER ROLE supabase_admin         WITH PASSWORD '$$PGPASSWORD';
+          ALTER ROLE supabase_auth_admin    WITH PASSWORD '$$PGPASSWORD';
+          ALTER ROLE supabase_storage_admin WITH PASSWORD '$$PGPASSWORD';
+          GRANT ALL PRIVILEGES ON DATABASE postgres TO supabase_admin;
+          GRANT ALL PRIVILEGES ON DATABASE postgres TO supabase_auth_admin;
+          GRANT ALL PRIVILEGES ON DATABASE postgres TO supabase_storage_admin;
+        "
+        echo "Service role passwords set successfully!"
+
+  # --- GoTrue (Auth) ---
+  auth:
+    image: supabase/gotrue:v2.164.0
+    container_name: coutotech-auth
+    restart: unless-stopped
+    depends_on:
+      db-setup:
+        condition: service_completed_successfully
+    environment:
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: 9999
+      API_EXTERNAL_URL: ${GOTRUE_EXTERNAL_URL:-http://localhost:8000}
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgresql://supabase_auth_admin:${POSTGRES_PASSWORD}@db:5432/postgres
+      GOTRUE_SITE_URL: ${GOTRUE_SITE_URL:-http://localhost:3000}
+      GOTRUE_JWT_SECRET: ${JWT_SECRET}
+      GOTRUE_JWT_EXP: 3600
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: ${GOTRUE_JWT_DEFAULT_GROUP_NAME:-authenticated}
+      GOTRUE_DISABLE_SIGNUP: "false"
+      GOTRUE_MAILER_AUTOCONFIRM: ${GOTRUE_MAILER_AUTOCONFIRM:-true}
+      GOTRUE_SMTP_HOST: ${GOTRUE_SMTP_HOST:-}
+      GOTRUE_SMTP_PORT: ${GOTRUE_SMTP_PORT:-587}
+      GOTRUE_SMTP_USER: ${GOTRUE_SMTP_USER:-}
+      GOTRUE_SMTP_PASS: ${GOTRUE_SMTP_PASS:-}
+      GOTRUE_SMTP_ADMIN_EMAIL: ${GOTRUE_SMTP_USER:-noreply@coutotech.local}
+      GOTRUE_MAILER_URLPATHS_CONFIRMATION: "/auth/v1/verify"
+      GOTRUE_MAILER_URLPATHS_RECOVERY: "/auth/v1/verify"
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:9999/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # --- PostgREST (API REST) ---
+  rest:
+    image: postgrest/postgrest:v12.2.3
+    container_name: coutotech-rest
+    restart: unless-stopped
+    depends_on:
+      db-setup:
+        condition: service_completed_successfully
+    environment:
+      PGRST_DB_URI: postgresql://authenticator:${POSTGRES_PASSWORD}@db:5432/postgres
+      PGRST_DB_SCHEMAS: public,storage
+      PGRST_DB_ANON_ROLE: anon
+      PGRST_JWT_SECRET: ${JWT_SECRET}
+      PGRST_DB_USE_LEGACY_GUCS: "false"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:3000/ > /dev/null || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # --- Kong (API Gateway) ---
+  kong:
+    build:
+      context: ./volumes/kong
+      dockerfile: Dockerfile
+    container_name: coutotech-kong
+    restart: unless-stopped
+    depends_on:
+      auth:
+        condition: service_healthy
+      rest:
+        condition: service_healthy
+    ports:
+      - "${KONG_HTTP_PORT:-8000}:8000"
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /etc/kong/kong.yml
+      KONG_DNS_ORDER: LAST,A,CNAME
+      KONG_PLUGINS: request-transformer,cors,key-auth,acl
+      ANON_KEY: ${ANON_KEY}
+      SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY}
+    volumes:
+      - ./volumes/kong/kong.yml:/etc/kong/kong.template.yml:ro
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        envsubst '$${ANON_KEY} $${SERVICE_ROLE_KEY}' < /etc/kong/kong.template.yml > /etc/kong/kong.yml
+        exec /docker-entrypoint.sh kong docker-start
+    healthcheck:
+      test: ["CMD", "kong", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # --- Supabase Storage ---
+  storage:
+    image: supabase/storage-api:v1.11.13
+    container_name: coutotech-storage
+    restart: unless-stopped
+    depends_on:
+      db-setup:
+        condition: service_completed_successfully
+      rest:
+        condition: service_healthy
+    environment:
+      ANON_KEY: ${ANON_KEY}
+      SERVICE_KEY: ${SERVICE_ROLE_KEY}
+      POSTGREST_URL: http://rest:3000
+      PGRST_JWT_SECRET: ${JWT_SECRET}
+      DATABASE_URL: postgresql://supabase_storage_admin:${POSTGRES_PASSWORD}@db:5432/postgres
+      FILE_SIZE_LIMIT: 52428800
+      STORAGE_BACKEND: file
+      FILE_STORAGE_BACKEND_PATH: /var/lib/storage
+      IS_MULTITENANT: "false"
+      TENANT_ID: stub
+      REGION: local
+      GLOBAL_S3_BUCKET: stub
+    volumes:
+      - coutotech-storage-data:/var/lib/storage
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:5000/status || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # --- License Service ---
+  license:
+    build:
+      context: ./license-service
+      dockerfile: Dockerfile
+    container_name: coutotech-license
+    restart: unless-stopped
+    environment:
+      LICENSE_SERVER_URL: ${VITE_LICENSE_SERVER_URL:-https://fvgychreahregvhzhnmr.supabase.co/functions/v1/validar-licenca}
+    volumes:
+      - coutotech-license-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:3099/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # --- Frontend (Nginx + Vite Build) ---
+  frontend:
+    build:
+      context: ..
+      dockerfile: self-hosted/Dockerfile.frontend
+      args:
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:-http://localhost:8000}
+        VITE_SUPABASE_PUBLISHABLE_KEY: ${ANON_KEY}
+        VITE_SUPABASE_PROJECT_ID: ${VITE_SUPABASE_PROJECT_ID:-local}
+    container_name: coutotech-frontend
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-3000}:80"
+    depends_on:
+      kong:
+        condition: service_healthy
+      license:
+        condition: service_healthy
+
+volumes:
+  coutotech-db-data:
+    driver: local
+  coutotech-storage-data:
+    driver: local
+  coutotech-license-data:
+    driver: local

@@ -1,0 +1,253 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+@layer base {
+  :root {
+    --background: 210 20% 97%;
+    --foreground: 220 20% 14%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 220 20% 14%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 220 20% 14%;
+
+    --primary: 175 75% 36%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 210 16% 93%;
+    --secondary-foreground: 220 20% 14%;
+
+    --muted: 210 14% 95%;
+    --muted-foreground: 215 12% 48%;
+
+    --accent: 260 60% 55%;
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 214 14% 89%;
+    --input: 214 14% 89%;
+    --ring: 175 75% 36%;
+
+    --radius: 0.75rem;
+
+    --sidebar-background: 222 28% 12%;
+    --sidebar-foreground: 215 15% 62%;
+    --sidebar-primary: 175 80% 44%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 222 22% 18%;
+    --sidebar-accent-foreground: 210 14% 93%;
+    --sidebar-border: 222 20% 20%;
+    --sidebar-ring: 175 80% 44%;
+
+    --success: 152 55% 42%;
+    --success-foreground: 0 0% 100%;
+    --warning: 38 92% 50%;
+    --warning-foreground: 0 0% 100%;
+    --info: 210 80% 52%;
+    --info-foreground: 0 0% 100%;
+
+    --neon: 190 90% 45%;
+    --neon-foreground: 0 0% 100%;
+    --purple: 260 60% 55%;
+    --purple-foreground: 0 0% 100%;
+
+    --chart-1: 175 80% 40%;
+    --chart-2: 210 80% 52%;
+    --chart-3: 152 55% 42%;
+    --chart-4: 38 92% 50%;
+    --chart-5: 260 60% 55%;
+  }
+
+  .dark {
+    --background: 222 28% 8%;
+    --foreground: 210 14% 93%;
+
+    --card: 222 24% 11%;
+    --card-foreground: 210 14% 93%;
+
+    --popover: 222 24% 11%;
+    --popover-foreground: 210 14% 93%;
+
+    --primary: 175 75% 36%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 222 20% 16%;
+    --secondary-foreground: 210 14% 93%;
+
+    --muted: 222 18% 14%;
+    --muted-foreground: 215 12% 55%;
+
+    --accent: 260 60% 55%;
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 222 16% 20%;
+    --input: 222 16% 20%;
+    --ring: 175 75% 36%;
+
+    --sidebar-background: 222 32% 8%;
+    --sidebar-foreground: 215 15% 55%;
+    --sidebar-primary: 175 80% 44%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 222 22% 14%;
+    --sidebar-accent-foreground: 210 14% 93%;
+    --sidebar-border: 222 20% 16%;
+    --sidebar-ring: 175 80% 44%;
+
+    --success: 152 55% 42%;
+    --success-foreground: 0 0% 100%;
+    --warning: 38 92% 50%;
+    --warning-foreground: 0 0% 100%;
+    --info: 210 80% 52%;
+    --info-foreground: 0 0% 100%;
+
+    --neon: 190 90% 45%;
+    --neon-foreground: 0 0% 100%;
+    --purple: 260 60% 55%;
+    --purple-foreground: 0 0% 100%;
+
+    --chart-1: 175 80% 40%;
+    --chart-2: 210 80% 52%;
+    --chart-3: 152 55% 42%;
+    --chart-4: 38 92% 50%;
+    --chart-5: 260 60% 55%;
+  }
+}
+
+/*
+ * CATEGORY / TABLE THEME SYSTEM
+ * Controls ONLY the sidebar (left column with categories).
+ * The main content area follows the system theme (light/dark class on <html>).
+ */
+
+/* ── LIGHT category theme: sidebar becomes light ── */
+:root[data-table-theme="light"] {
+  --sidebar-background: 0 0% 100%;
+  --sidebar-foreground: 220 20% 14%;
+  --sidebar-primary: 175 75% 36%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 210 16% 94%;
+  --sidebar-accent-foreground: 220 20% 14%;
+  --sidebar-border: 214 14% 86%;
+  --sidebar-ring: 175 75% 36%;
+}
+
+[data-table-theme="light"] [data-sidebar="sidebar"] {
+  background-color: hsl(var(--sidebar-background)) !important;
+  color: hsl(var(--sidebar-foreground)) !important;
+}
+
+[data-table-theme="light"] [data-sidebar="separator"] {
+  background-color: hsl(var(--sidebar-border)) !important;
+}
+
+/* ── DARK category theme: sidebar becomes dark ── */
+:root[data-table-theme="dark"] {
+  --sidebar-background: 222 28% 12%;
+  --sidebar-foreground: 215 15% 62%;
+  --sidebar-primary: 175 80% 44%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 222 22% 18%;
+  --sidebar-accent-foreground: 210 14% 93%;
+  --sidebar-border: 222 20% 20%;
+  --sidebar-ring: 175 80% 44%;
+}
+
+[data-table-theme="dark"] [data-sidebar="sidebar"] {
+  background-color: hsl(var(--sidebar-background)) !important;
+  color: hsl(var(--sidebar-foreground)) !important;
+}
+
+[data-table-theme="dark"] [data-sidebar="separator"] {
+  background-color: hsl(var(--sidebar-border)) !important;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+}
+
+@layer utilities {
+  .font-mono {
+    font-family: 'JetBrains Mono', monospace;
+  }
+  
+  .font-sans {
+    font-family: 'Inter', sans-serif;
+  }
+
+  .glass-card {
+    @apply bg-card border border-border/60 rounded-xl;
+    box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.04), 0 1px 2px -1px rgb(0 0 0 / 0.03);
+  }
+
+  .glass-card-hover {
+    @apply glass-card transition-all duration-300 ease-out;
+  }
+
+  .glass-card-hover:hover {
+    box-shadow: 0 4px 12px -2px rgb(0 0 0 / 0.08), 0 2px 4px -2px rgb(0 0 0 / 0.04);
+    transform: translateY(-1px);
+  }
+
+  .stat-glow {
+    box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.04);
+  }
+
+  .glow-primary {
+    box-shadow: 0 2px 8px -2px hsl(var(--primary) / 0.3);
+  }
+
+  .glow-neon {
+    box-shadow: 0 2px 8px -2px hsl(var(--neon) / 0.3);
+  }
+
+  .glow-purple {
+    box-shadow: 0 2px 8px -2px hsl(var(--purple) / 0.3);
+  }
+
+  .glow-success {
+    box-shadow: 0 2px 8px -2px hsl(var(--success) / 0.3);
+  }
+
+  .gradient-primary {
+    background: linear-gradient(135deg, hsl(var(--primary)), hsl(var(--neon)));
+  }
+
+  .gradient-purple {
+    background: linear-gradient(135deg, hsl(var(--purple)), hsl(var(--info)));
+  }
+
+  .gradient-success {
+    background: linear-gradient(135deg, hsl(var(--success)), hsl(var(--primary)));
+  }
+
+  .gradient-warning {
+    background: linear-gradient(135deg, hsl(var(--warning)), hsl(0 72% 60%));
+  }
+
+  .gradient-text-primary {
+    background: linear-gradient(135deg, hsl(var(--primary)), hsl(var(--neon)));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .sidebar-glow-active {
+    box-shadow: inset 3px 0 0 hsl(var(--sidebar-primary));
+    background: hsl(var(--sidebar-accent));
+  }
+}

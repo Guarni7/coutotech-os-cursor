@@ -1,0 +1,1 @@
+UPDATE public.licencas SET ativada = false, ativada_em = NULL, hostname = NULL, machine_id = NULL, updated_at = now() WHERE chave = 'CTOS-UTFR-N7AE-V3WW';

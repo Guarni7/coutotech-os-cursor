@@ -1,0 +1,2 @@
+# Esta pasta armazena os backups automáticos do banco de dados
+# NÃO versionar os arquivos de backup (.sql.gz, .zip)

@@ -1,0 +1,1 @@
+UPDATE licencas SET ativada = false, ativada_em = null, hostname = null, machine_id = null WHERE chave = 'CTOS-UTFR-N7AE-V3WW';

@@ -1,0 +1,1 @@
+UPDATE fornecedores SET empresa_id = '7a5927ce-a04b-4e9d-9dc7-19f7be3beaaf' WHERE empresa_id = '36582ed4-8d8f-4bfb-80d0-aef369e48d50';
