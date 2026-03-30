@@ -16,6 +16,8 @@ export interface LicenseData {
   machine_id?: string;
   activation_mode?: "online" | "offline";
   error?: string;
+  /** Stable code from license-service / Supabase (preferred for UX mapping). */
+  errorCode?: string;
 }
 
 interface LicenseCache extends LicenseData {
@@ -23,12 +25,15 @@ interface LicenseCache extends LicenseData {
 }
 
 // ── Dev Mode Detection ────────────────────────────────────────
+/**
+ * When true, LicenseGuard skips activation (see LicenseGuard).
+ * - VITE_DEV_MODE=true: explicit opt-in (e.g. local testing without Docker license-service).
+ * - import.meta.env.DEV: only while running `vite` dev server — not when serving a production build on localhost (Docker :8080).
+ * Do NOT use hostname here: production self-hosted on http://localhost:8080 must still enforce license.
+ */
 export function isDevMode(): boolean {
-  // Check VITE env var
   if (import.meta.env.VITE_DEV_MODE === "true") return true;
-  // Auto-detect localhost
-  const host = window.location.hostname;
-  if (host === "localhost" || host === "127.0.0.1") return true;
+  if (import.meta.env.DEV) return true;
   return false;
 }
 
@@ -130,20 +135,48 @@ export function useLicense() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ chave }),
       });
-      const result = await res.json();
+
+      let result: Record<string, unknown>;
+      try {
+        const text = await res.text();
+        result = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+      } catch {
+        const data: LicenseData = {
+          valid: false,
+          errorCode: "INVALID_RESPONSE",
+          error: "Resposta inválida do serviço de licença.",
+        };
+        setLicenseData(data);
+        return data;
+      }
+
+      if (!res.ok) {
+        const data: LicenseData = {
+          valid: false,
+          errorCode: typeof result.code === "string" ? result.code : "LICENSE_SERVER_ERROR",
+          error:
+            typeof result.error === "string"
+              ? result.error
+              : "O serviço de licença retornou um erro. Tente novamente.",
+          machine_id: typeof result.machine_id === "string" ? result.machine_id : undefined,
+        };
+        setLicenseData(data);
+        return data;
+      }
 
       const data: LicenseData = {
         valid: result.valid === true,
-        chave: result.valid ? chave : undefined,
-        cliente_nome: result.cliente_nome,
-        validade: result.validade,
-        tipo_licenca: result.tipo_licenca,
-        max_usuarios: result.max_usuarios,
-        plano: result.plano,
-        manutencao_valida_ate: result.manutencao_valida_ate,
-        machine_id: result.machine_id,
+        chave: result.valid === true ? chave : undefined,
+        cliente_nome: result.cliente_nome as string | undefined,
+        validade: result.validade as string | undefined,
+        tipo_licenca: result.tipo_licenca as string | undefined,
+        max_usuarios: result.max_usuarios as number | undefined,
+        plano: result.plano as string | undefined,
+        manutencao_valida_ate: result.manutencao_valida_ate as string | null | undefined,
+        machine_id: result.machine_id as string | undefined,
         activation_mode: "online",
-        error: result.error,
+        error: result.error as string | undefined,
+        errorCode: typeof result.code === "string" ? result.code : undefined,
       };
 
       if (data.valid) {
@@ -152,10 +185,11 @@ export function useLicense() {
 
       setLicenseData(data);
       return data;
-    } catch (err) {
+    } catch {
       const data: LicenseData = {
         valid: false,
-        error: "Falha na comunicação com o serviço de licença. Verifique se o sistema está rodando corretamente.",
+        errorCode: "NETWORK_ERROR",
+        error: "Não foi possível contatar o serviço de licença local. Verifique se o Docker está em execução.",
       };
       setLicenseData(data);
       return data;
@@ -173,20 +207,47 @@ export function useLicense() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ license_data: licenseBase64 }),
       });
-      const result = await res.json();
+
+      let result: Record<string, unknown>;
+      try {
+        const text = await res.text();
+        result = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+      } catch {
+        const data: LicenseData = {
+          valid: false,
+          errorCode: "INVALID_RESPONSE",
+          error: "Resposta inválida do serviço de licença.",
+        };
+        setLicenseData(data);
+        return data;
+      }
+
+      if (!res.ok) {
+        const data: LicenseData = {
+          valid: false,
+          errorCode: typeof result.code === "string" ? result.code : "LICENSE_SERVER_ERROR",
+          error:
+            typeof result.error === "string"
+              ? result.error
+              : "Não foi possível processar a licença offline.",
+        };
+        setLicenseData(data);
+        return data;
+      }
 
       const data: LicenseData = {
         valid: result.valid === true,
-        chave: result.chave,
-        cliente_nome: result.cliente_nome,
-        validade: result.validade,
-        tipo_licenca: result.tipo_licenca,
-        max_usuarios: result.max_usuarios,
-        plano: result.plano,
-        manutencao_valida_ate: result.manutencao_valida_ate,
-        machine_id: result.machine_id,
+        chave: result.chave as string | undefined,
+        cliente_nome: result.cliente_nome as string | undefined,
+        validade: result.validade as string | undefined,
+        tipo_licenca: result.tipo_licenca as string | undefined,
+        max_usuarios: result.max_usuarios as number | undefined,
+        plano: result.plano as string | undefined,
+        manutencao_valida_ate: result.manutencao_valida_ate as string | null | undefined,
+        machine_id: result.machine_id as string | undefined,
         activation_mode: "offline",
-        error: result.error,
+        error: result.error as string | undefined,
+        errorCode: typeof result.code === "string" ? result.code : undefined,
       };
 
       if (data.valid) {
@@ -198,8 +259,10 @@ export function useLicense() {
     } catch {
       const data: LicenseData = {
         valid: false,
+        errorCode: "NETWORK_ERROR",
         error: "Falha na comunicação com o serviço de licença local.",
       };
+      setLicenseData(data);
       return data;
     } finally {
       setValidating(false);

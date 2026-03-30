@@ -1,20 +1,25 @@
 import { useState } from "react";
-import { KeyRound, Loader2, ShieldAlert, CheckCircle2, Wifi, WifiOff, Copy, Monitor } from "lucide-react";
+import { KeyRound, Loader2, ShieldAlert, CheckCircle2, Wifi, WifiOff, Copy, Monitor, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
-import { useLicense } from "@/hooks/useLicense";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { useLicense, isDevMode } from "@/hooks/useLicense";
+import { resolveLicenseUserMessage, type LicenseUserMessage } from "@/lib/licenseMessages";
 import { toast } from "sonner";
+
+type ActivationFailure = LicenseUserMessage & { debugCode?: string };
 
 const LicenseActivation = () => {
   const [chave, setChave] = useState("");
   const [offlineLicense, setOfflineLicense] = useState("");
-  const [error, setError] = useState("");
+  const [failure, setFailure] = useState<ActivationFailure | null>(null);
   const [success, setSuccess] = useState("");
   const { machineId, activateOnline, activateOffline, validating, serviceAvailable } = useLicense();
+  const dev = isDevMode();
 
   const formatKey = (value: string) => {
     const clean = value.toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -37,11 +42,15 @@ const LicenseActivation = () => {
 
   const handleOnlineSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError("");
+    setFailure(null);
     setSuccess("");
 
     if (!chave.trim()) {
-      setError("Informe a chave de licença");
+      setFailure({
+        title: "Chave obrigatória",
+        description: "Digite a chave completa no formato CTOS-XXXX-XXXX-XXXX.",
+        severity: "error",
+      });
       return;
     }
 
@@ -50,17 +59,22 @@ const LicenseActivation = () => {
       setSuccess(`Licença ativada para ${result.cliente_nome || "cliente"}!`);
       setTimeout(() => window.location.reload(), 1500);
     } else {
-      setError(result.error || "Chave inválida, expirada ou já vinculada a outra máquina.");
+      const ux = resolveLicenseUserMessage(result.errorCode, result.error);
+      setFailure({ ...ux, debugCode: result.errorCode });
     }
   };
 
   const handleOfflineSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError("");
+    setFailure(null);
     setSuccess("");
 
     if (!offlineLicense.trim()) {
-      setError("Cole os dados da licença offline");
+      setFailure({
+        title: "Cole a licença offline",
+        description: "Cole o texto ou arquivo recebido do administrador no campo abaixo.",
+        severity: "error",
+      });
       return;
     }
 
@@ -69,7 +83,8 @@ const LicenseActivation = () => {
       setSuccess(`Licença ativada para ${result.cliente_nome || "cliente"}!`);
       setTimeout(() => window.location.reload(), 1500);
     } else {
-      setError(result.error || "Licença offline inválida.");
+      const ux = resolveLicenseUserMessage(result.errorCode, result.error);
+      setFailure({ ...ux, debugCode: result.errorCode });
     }
   };
 
@@ -142,10 +157,15 @@ const LicenseActivation = () => {
                 </div>
 
                 {!serviceAvailable && (
-                  <div className="flex items-center gap-2 text-sm text-yellow-600 dark:text-yellow-500 bg-yellow-50 dark:bg-yellow-950/30 p-3 rounded-lg">
-                    <WifiOff className="h-4 w-4 flex-shrink-0" />
-                    <span>Servidor inacessível. Use a aba Offline para ativar sem internet.</span>
-                  </div>
+                  <Alert className="border-amber-500/40 bg-amber-50/80 text-amber-950 dark:bg-amber-950/25 dark:text-amber-50 dark:border-amber-500/30">
+                    <WifiOff className="h-4 w-4" />
+                    <AlertTitle>Serviço de licença local não respondeu</AlertTitle>
+                    <AlertDescription>
+                      A validação online pode falhar. Confirme se os containers estão rodando. Você ainda pode
+                      tentar <strong className="font-medium">Ativar online</strong> (se houver internet) ou usar a
+                      aba <strong className="font-medium">Offline</strong>.
+                    </AlertDescription>
+                  </Alert>
                 )}
 
                 <Button type="submit" className="w-full h-11" disabled={validating}>
@@ -209,11 +229,31 @@ const LicenseActivation = () => {
           </Tabs>
 
           {/* ── Error/Success Messages ── */}
-          {error && (
-            <div className="flex items-center gap-2 text-sm text-destructive bg-destructive/10 p-3 rounded-lg mt-4">
-              <ShieldAlert className="h-4 w-4 flex-shrink-0" />
-              <span>{error}</span>
-            </div>
+          {failure && (
+            <Alert
+              variant={failure.severity === "error" ? "destructive" : "default"}
+              className={
+                failure.severity === "warning"
+                  ? "mt-4 border-amber-500/40 bg-amber-50/80 text-amber-950 dark:bg-amber-950/25 dark:text-amber-50 dark:border-amber-500/30 [&>svg]:text-amber-700 dark:[&>svg]:text-amber-300"
+                  : "mt-4"
+              }
+            >
+              {failure.severity === "warning" ? (
+                <Info className="h-4 w-4" />
+              ) : (
+                <ShieldAlert className="h-4 w-4" />
+              )}
+              <AlertTitle>{failure.title}</AlertTitle>
+              <AlertDescription className="space-y-2">
+                <p>{failure.description}</p>
+                {failure.hint ? (
+                  <p className="text-xs opacity-90 border-t border-current/10 pt-2 mt-2">{failure.hint}</p>
+                ) : null}
+                {dev && failure.debugCode ? (
+                  <p className="text-[10px] font-mono opacity-70 pt-1">Diagnóstico (dev): {failure.debugCode}</p>
+                ) : null}
+              </AlertDescription>
+            </Alert>
           )}
 
           {success && (

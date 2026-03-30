@@ -24,8 +24,9 @@ export async function gerarReciboPdf(
 
   const nomeEmpresa = empresa?.nome_fantasia || empresa?.nome || "Coutotech-OS";
 
+  const BOTTOM_MARGIN = 12;
   const checkPage = (need: number) => {
-    if (y + need > pageH - 25) { doc.addPage(); y = 15; }
+    if (y + need > pageH - BOTTOM_MARGIN) { doc.addPage(); y = 15; }
   };
 
   // ═══════════════════ CABEÇALHO ═══════════════════

@@ -188,9 +188,14 @@ async function handleStatus(req, res) {
 
 async function handleActivateOnline(req, res, body) {
   const { chave } = body;
-  if (!chave) return json(res, 400, { valid: false, error: "Chave não informada" });
+  if (!chave) {
+    return json(res, 400, {
+      valid: false,
+      code: "LICENSE_NOT_FOUND",
+      error: "Chave não informada",
+    });
+  }
 
-  // Try cloud validation
   const cloudUrl =
     process.env.LICENSE_SERVER_URL ||
     process.env.VITE_LICENSE_SERVER_URL ||
@@ -203,10 +208,35 @@ async function handleActivateOnline(req, res, body) {
       body: JSON.stringify({ chave, hostname: hostname(), machine_id: MACHINE_ID }),
     });
 
-    const cloudData = await cloudRes.json();
+    let cloudData;
+    try {
+      const text = await cloudRes.text();
+      cloudData = text ? JSON.parse(text) : {};
+    } catch {
+      return json(res, 200, {
+        valid: false,
+        code: "INVALID_SERVER_RESPONSE",
+        error: "Resposta inválida do servidor de licenças.",
+        machine_id: MACHINE_ID,
+      });
+    }
+
+    if (!cloudRes.ok) {
+      const code = cloudData.code || "LICENSE_SERVER_ERROR";
+      const msg =
+        cloudData.error ||
+        (cloudRes.status >= 500
+          ? "Servidor de licenças temporariamente indisponível."
+          : "Não foi possível validar a chave no servidor.");
+      return json(res, 200, {
+        valid: false,
+        code,
+        error: msg,
+        machine_id: MACHINE_ID,
+      });
+    }
 
     if (cloudData.valid) {
-      // Save locally for offline use
       const licenseFile = {
         version: 2,
         chave,
@@ -224,11 +254,21 @@ async function handleActivateOnline(req, res, body) {
       return json(res, 200, { valid: true, machine_id: MACHINE_ID, ...cloudData });
     }
 
-    return json(res, 200, cloudData);
-  } catch (err) {
     return json(res, 200, {
       valid: false,
-      error: "Servidor de licenças inacessível. Use a ativação offline.",
+      code: cloudData.code || "LICENSE_INVALID",
+      error:
+        cloudData.error ||
+        "Não foi possível ativar esta chave. Verifique os dados ou contate o suporte.",
+      machine_id: MACHINE_ID,
+    });
+  } catch (err) {
+    console.error("[License Service] activate-online:", err);
+    return json(res, 200, {
+      valid: false,
+      code: "LICENSE_SERVER_UNAVAILABLE",
+      error:
+        "Não foi possível conectar ao servidor de licenças. Verifique a internet ou use a ativação offline.",
       offline_required: true,
       machine_id: MACHINE_ID,
     });
@@ -238,12 +278,15 @@ async function handleActivateOnline(req, res, body) {
 async function handleActivateOffline(req, res, body) {
   const { license_data } = body;
   if (!license_data) {
-    return json(res, 400, { valid: false, error: "Dados da licença não informados" });
+    return json(res, 400, {
+      valid: false,
+      code: "LICENSE_FORMAT_INVALID",
+      error: "Dados da licença não informados",
+    });
   }
 
   let parsed;
   try {
-    // Accept base64 or raw JSON
     if (typeof license_data === "string") {
       const decoded = Buffer.from(license_data, "base64").toString("utf8");
       parsed = JSON.parse(decoded);
@@ -251,27 +294,37 @@ async function handleActivateOffline(req, res, body) {
       parsed = license_data;
     }
   } catch {
-    return json(res, 400, { valid: false, error: "Formato de licença inválido" });
-  }
-
-  // Validate signature
-  const sigCheck = verifyLicenseSignature(parsed);
-  if (!sigCheck.valid) {
-    return json(res, 200, { valid: false, error: sigCheck.error });
-  }
-
-  // Check machine binding
-  if (parsed.machine_id && parsed.machine_id !== MACHINE_ID) {
-    return json(res, 200, {
+    return json(res, 400, {
       valid: false,
-      error: `Licença gerada para outra máquina (${parsed.machine_id}). Esta máquina é ${MACHINE_ID}.`,
+      code: "LICENSE_FORMAT_INVALID",
+      error: "Formato de licença inválido. Cole o conteúdo completo do arquivo.",
     });
   }
 
-  // Check expiration
+  const sigCheck = verifyLicenseSignature(parsed);
+  if (!sigCheck.valid) {
+    const code =
+      sigCheck.error === "Chave pública não carregada"
+        ? "LICENSE_SERVER_ERROR"
+        : "LICENSE_SIGNATURE_INVALID";
+    return json(res, 200, { valid: false, code, error: sigCheck.error });
+  }
+
+  if (parsed.machine_id && parsed.machine_id !== MACHINE_ID) {
+    return json(res, 200, {
+      valid: false,
+      code: "LICENSE_WRONG_MACHINE",
+      error: `Esta licença offline foi gerada para outro equipamento. O ID esperado não corresponde a esta máquina (${MACHINE_ID}).`,
+    });
+  }
+
   if (parsed.tipo_licenca !== "vitalicia" && parsed.validade) {
     if (new Date(parsed.validade) < new Date()) {
-      return json(res, 200, { valid: false, error: "Licença expirada" });
+      return json(res, 200, {
+        valid: false,
+        code: "LICENSE_EXPIRED",
+        error: "Licença expirada",
+      });
     }
   }
 
@@ -355,7 +408,11 @@ const server = createServer(async (req, res) => {
     json(res, 404, { error: "Not found" });
   } catch (err) {
     console.error("[License Service] Error:", err);
-    json(res, 500, { error: "Internal server error" });
+    json(res, 500, {
+      valid: false,
+      code: "LICENSE_SERVER_ERROR",
+      error: "Erro interno no serviço de licenças. Tente novamente.",
+    });
   }
 });
 

@@ -30,8 +30,10 @@ export async function gerarPdfOS(
 
   const nomeEmpresa = empresa?.nome_fantasia || empresa?.nome || "Coutotech-OS";
 
+  // Menor margem inferior para evitar quebra "cedo demais" (comum virar 2 páginas sem necessidade)
+  const BOTTOM_MARGIN = 12;
   const checkPage = (need: number) => {
-    if (y + need > pageH - 25) { doc.addPage(); y = 15; }
+    if (y + need > pageH - BOTTOM_MARGIN) { doc.addPage(); y = 15; }
   };
 
   // ═══════════════════ CABEÇALHO EMPRESA ═══════════════════
@@ -104,8 +106,9 @@ export async function gerarPdfOS(
     doc.text(`${label}:`, x, y);
     doc.setFont("helvetica", "normal");
     doc.setTextColor(40);
-    const labelW = doc.getTextWidth(`${label}: `);
-    doc.text(value || "—", x + labelW, y);
+    const labelW = doc.getTextWidth(`${label}:`);
+    const gap = 2; // dá “respiro” visual após os dois pontos
+    doc.text(value || "—", x + labelW + gap, y);
   };
 
   // ═══════════════════ DADOS DO CLIENTE ═══════════════════

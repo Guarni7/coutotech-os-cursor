@@ -16,7 +16,11 @@ Deno.serve(async (req) => {
 
     if (!chave) {
       return new Response(
-        JSON.stringify({ valid: false, error: "Chave de licença não informada" }),
+        JSON.stringify({
+          valid: false,
+          code: "LICENSE_NOT_FOUND",
+          error: "Informe a chave de licença.",
+        }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
@@ -32,18 +36,40 @@ Deno.serve(async (req) => {
     });
 
     if (error) {
+      console.error("[validar-licenca] RPC error:", error.message);
       return new Response(
-        JSON.stringify({ valid: false, error: error.message }),
+        JSON.stringify({
+          valid: false,
+          code: "LICENSE_SERVER_ERROR",
+          error:
+            "Não foi possível validar a licença no servidor. Tente novamente em alguns instantes.",
+        }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
-    return new Response(JSON.stringify(data), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
-  } catch (err) {
+    if (data && typeof data === "object" && !Array.isArray(data)) {
+      return new Response(JSON.stringify(data), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     return new Response(
-      JSON.stringify({ valid: false, error: "Erro interno" }),
+      JSON.stringify({
+        valid: false,
+        code: "LICENSE_SERVER_ERROR",
+        error: "Resposta inválida do banco de dados. Contate o suporte.",
+      }),
+      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  } catch (err) {
+    console.error("[validar-licenca]", err);
+    return new Response(
+      JSON.stringify({
+        valid: false,
+        code: "LICENSE_SERVER_ERROR",
+        error: "Ocorreu um erro inesperado. Tente novamente em instantes.",
+      }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }
