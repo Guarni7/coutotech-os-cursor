@@ -252,82 +252,93 @@ export async function gerarPdfOS(
   doc.setFontSize(13);
   doc.setTextColor(0, 100, 100);
   doc.text(`TOTAL: R$ ${totalFinal.toFixed(2)}`, 14, y);
-  y += 10;
+  // ── Fit-to-one-page (compact tail) ─────────────────────────────
+  // Se o final (aprovação/termo/técnico/assinaturas) estiver “sobrando pouco” e
+  // acabaria indo para 2ª página só por causa das assinaturas, compactamos essa parte.
+  const termoGarantia = osAny.termo_garantia;
+  const termoLines = termoGarantia ? doc.splitTextToSize(String(termoGarantia), w - 28) : [];
+  const tailNeedNormal =
+    10 + // espaço após TOTAL
+    28 + // aprovação
+    (termoGarantia ? (15 + termoLines.length * 3 + 6) : 0) + // seção termo (estimativa conservadora)
+    12 + // info técnico
+    30; // assinaturas
+  const compactTail = y + tailNeedNormal > pageH - BOTTOM_MARGIN;
+
+  y += compactTail ? 6 : 10;
 
   // ═══════════════════ APROVAÇÃO DO ORÇAMENTO ═══════════════════
-  checkPage(28);
+  checkPage(compactTail ? 20 : 28);
   const approvalUrl = `${window.location.origin}/os/${os.numero}`;
   doc.setDrawColor(200, 150, 0);
   doc.setLineWidth(0.3);
-  doc.rect(14, y - 3, w - 28, 22, "S");
-  doc.setFontSize(7);
+  doc.rect(14, y - 3, w - 28, compactTail ? 16 : 22, "S");
+  doc.setFontSize(compactTail ? 6.5 : 7);
   doc.setFont("helvetica", "bold");
   doc.setTextColor(150, 100, 0);
   doc.text("APROVAÇÃO DO ORÇAMENTO", 18, y);
-  y += 4;
+  y += compactTail ? 3.2 : 4;
   doc.setFont("helvetica", "normal");
   doc.setTextColor(100);
-  doc.setFontSize(7);
+  doc.setFontSize(compactTail ? 6.5 : 7);
   doc.text("Declaro que estou ciente dos serviços e valores descritos e autorizo a execução dos reparos.", 18, y);
-  y += 5;
+  y += compactTail ? 4 : 5;
   doc.setFont("helvetica", "bold");
   doc.setTextColor(0, 100, 200);
-  doc.setFontSize(7);
+  doc.setFontSize(compactTail ? 6.5 : 7);
   doc.text("Clique aqui para aprovar ou reprovar o orçamento online:", 18, y);
   const linkText = approvalUrl;
   const linkX = 18;
-  y += 4;
+  y += compactTail ? 3.2 : 4;
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(7);
+  doc.setFontSize(compactTail ? 6.5 : 7);
   doc.setTextColor(0, 80, 180);
   doc.textWithLink(linkText, linkX, y, { url: approvalUrl });
   const linkW = doc.getTextWidth(linkText);
   doc.setDrawColor(0, 80, 180);
   doc.setLineWidth(0.2);
   doc.line(linkX, y + 0.5, linkX + linkW, y + 0.5);
-  y += 10;
+  y += compactTail ? 7 : 10;
 
   // ═══════════════════ TERMO DE GARANTIA ═══════════════════
-  const termoGarantia = osAny.termo_garantia;
   if (termoGarantia) {
-    checkPage(25);
+    checkPage(compactTail ? 18 : 25);
     section("TERMO DE RESPONSABILIDADE E GARANTIA");
-    doc.setFontSize(7);
+    doc.setFontSize(compactTail ? 6.5 : 7);
     doc.setTextColor(80);
-    const termoLines = doc.splitTextToSize(termoGarantia, w - 28);
     doc.text(termoLines, 14, y);
-    y += termoLines.length * 3 + 6;
+    y += termoLines.length * (compactTail ? 2.6 : 3) + (compactTail ? 4 : 6);
   }
 
   // ═══════════════════ INFO TÉCNICO ═══════════════════
   checkPage(12);
-  doc.setFontSize(8);
+  doc.setFontSize(compactTail ? 7.5 : 8);
   doc.setTextColor(60);
   doc.text(`Técnico: ${os.tecnico || "—"}`, 14, y);
   doc.text(`Entrada: ${new Date(os.data_entrada).toLocaleDateString("pt-BR")}`, 80, y);
   doc.text(`Previsão: ${os.previsao ? new Date(os.previsao).toLocaleDateString("pt-BR") : "—"}`, 140, y);
-  y += 10;
+  y += compactTail ? 8 : 10;
 
   // ═══════════════════ ASSINATURAS ═══════════════════
-  checkPage(30);
+  checkPage(compactTail ? 24 : 30);
   doc.setDrawColor(150);
   doc.setLineWidth(0.3);
   // Cliente
-  doc.line(14, y + 12, 90, y + 12);
-  doc.setFontSize(8);
+  doc.line(14, y + (compactTail ? 10 : 12), 90, y + (compactTail ? 10 : 12));
+  doc.setFontSize(compactTail ? 7.5 : 8);
   doc.setTextColor(60);
-  doc.text("Assinatura do Cliente", 35, y + 16);
-  doc.setFontSize(7);
-  doc.text(os.cliente_nome, 35, y + 20);
+  doc.text("Assinatura do Cliente", 35, y + (compactTail ? 14 : 16));
+  doc.setFontSize(compactTail ? 6.5 : 7);
+  doc.text(os.cliente_nome, 35, y + (compactTail ? 18 : 20));
 
   // Técnico
-  doc.line(w - 90, y + 12, w - 14, y + 12);
-  doc.setFontSize(8);
-  doc.text("Assinatura do Técnico", w - 70, y + 16);
-  doc.setFontSize(7);
-  doc.text(os.tecnico || "Responsável técnico", w - 70, y + 20);
+  doc.line(w - 90, y + (compactTail ? 10 : 12), w - 14, y + (compactTail ? 10 : 12));
+  doc.setFontSize(compactTail ? 7.5 : 8);
+  doc.text("Assinatura do Técnico", w - 70, y + (compactTail ? 14 : 16));
+  doc.setFontSize(compactTail ? 6.5 : 7);
+  doc.text(os.tecnico || "Responsável técnico", w - 70, y + (compactTail ? 18 : 20));
 
-  y += 24;
+  y += compactTail ? 20 : 24;
 
 
 
